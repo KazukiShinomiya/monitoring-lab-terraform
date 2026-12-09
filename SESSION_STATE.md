@@ -1,8 +1,10 @@
 # SESSION_STATE
 
-最終更新: 2026-11-01
+最終更新: 2026-12-09
 
 ## 現在の状況
+
+**HashiCorp CI 侵害（HCSEC-2026-64、2026-12-05）の対応中。** provider と CI の依存の固定は PR #215（マージコミット c55382a、2026-12-09）で master に入った。terraform-apply は 2026-12-09 に一度無効にし、マージの後で有効に戻した。HashiCorp は 12/8 時点で「公開済みリリースの改ざんの証拠なし」としているが、HashiCorp 管理の provider の調査はまだ終わっていない（https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844 ）。調査の記録はドキュメント「HashiCorp CI 侵害（HCSEC-2026-64）ローカル影響調査と対応案」 https://claude.ai/artifact/1iQhzbzrzjwdk8tqvShdoE にある。
 
 作業の場は WSL の `~/repos/labo`。Windows 側（`/mnt/e/work/labo`）の作業ツリーにはもう触らない。`.env` は Windows 側から写したもので、その後 `WOW_VPS_HOST` と `TF_TOKEN_app_terraform_io` を書き換えた。
 
@@ -12,19 +14,32 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 **「次のローテーションは 2026-11-02 0:00 JST 頃」という以前の記述は誤りだった。取り消す。** 実際は 2026-11-01 0:00 JST（10-31 15:00Z）に起きていた。日付を数え違えたまま、ファイルの時刻を見ずに書いていた。週次の基準は「土曜 → 日曜に替わる 0:00 JST」と読む（未検証。次回の時刻で確かめる）。
 
-## 前回の戦果（2026-11-01: ハニーポットの表示を「何を狙われているか」が読める形にした）
+## 前回の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
 
-- **#172**（c285924）exporter に `insights.py` を足した。ログの時刻で 1 時間ごとに数え、直近の種類別・上位（パス・IP・UA・ASN・国）を `wowhoneypot_recent_*` で出す。新規パス: 初見の時刻を `/data/wow-state/first_seen.json`（ボリューム `monitoring-lab-wow_state`）に残し、直近 7 日の新規を `wowhoneypot_new_path_*` で出す。分類を 7 種足した（ai-agent=/mcp・/sse、config-leak、backup、app-exploit、vpn-appliance、cms、proxy）。2 世代・13,114 件で `other` が 13.9% → 5.8%。上位ゲージが落ちた系列を残す不具合も直した。pytest を初めて導入した
-- **#173**（be21b6b）ダッシュボードの文言を平坦にした。問いかけの見出しや比喩をやめ、新規パス・前期間比・上位・初回観測などの用語にした（ユーザーから「AI がすぎる」と指摘があった）
-- **#174**（59850f9）チェックポイント（`checkpoint.py` → `/data/wow-state/checkpoint.json`）を入れた。ファイルごとの読み終えた位置・先頭のハッシュと、カウンタの値を残す。起動時にカウンタを戻し、記録した位置より後の行だけを足す。ファイルの入れ替わりは先頭のハッシュで見分け、運転中・停止中のどちらのローテーションでも `.1` の未読の末尾を数える。SIGTERM は処理の切れ目まで待つ。最初の 1 周は HTTP サーバーを立てる前に済ませる。直近の窓は 1h・24h・7d で、`window` ラベルを付けた（`RECENT_WINDOWS`）
-  - ダッシュボード: リクエスト数・種類別・前期間比・推移は `increase(...[$__range])` で表示期間に連動する。送信元 IP 数と上位の一覧は、変数「IP 数・上位の集計期間」（`window`）で選ぶ
-  - 確認: pytest 69 件 pass。修正をわざと戻した写しで該当テストが落ちることも確認した。本番ログの写しで、初回起動 → チェックポイントからの再起動でカウンタが 444 → 444（二重計上なし）。本番では起動ログに `no checkpoint: counting all lines`、`checkpoint.json` ができ、IP 数は 1h=3・24h=123・7d=805、`up`=1
-- **#175**（8de7e31）内訳の 5 枚のバーゲージを `sizing: manual`・高さ 14〜18px・文字 12px に固定した。マージ前に本番へ配り、ユーザーが画面で確認した（「めちゃめちゃいい感じ」）
-- **#176**（148a880）上段の「種類別リクエスト数」も同じ設定にそろえた（`version` 9）。マージ前に本番へ配り、ユーザーが画面で確認した
-- Grafana への配布は 3 回とも、配ったファイルの sha が手元と一致し、起動後の `provisioning.dashboard` にエラーは無かった。画面はユーザーが確認した
-- ローテーション（11-01 0:00 JST）: 4 本とも検知し、VPS の `.1` の大きさは手元と一致（取りこぼしなし）。継ぎ足しは今回も 0 バイト
+- 調査（読み取りのみ）: WSL・Windows 側の HashiCorp 製品、lock ファイル、provider キャッシュに、12/5 以降に入った物は無かった。公開 IOC での照合（bash_history・hosts・/var/log・~/repos）も 0 件だった。self-hosted ランナーの実機は調べていない
+- 公式 SHA256SUMS との照合: mise の terraform 1.16.4・1.10.5、kreuzwerker/docker 3.9.0 は、署名（HashiCorp の主鍵 C874…72D7468F、kreuzwerker の鍵 0DCE698927DAF8EC）、zip のハッシュ、展開後のバイナリ、lock の zh:／h1: のすべてが一致した
+- PR #215（c55382a）の内容:
+  - `.terraform.lock.hcl` を追跡対象にし、20 unit に配置した（docker 3.9.0）
+  - root.hcl の docker provider を `3.9.0`、vault-secrets の hashicorp/vault を `4.8.0` に完全固定した
+  - CI の init を `TF_CLI_ARGS_init=-lockfile=readonly` にし、vault-secrets を plan / apply の run-all から外した
+  - setup-terraform を v3.1.2 の SHA（b9cd54a）に固定した
+  - Renovate の hashicorp/vault 追従を止めた
+- 確認: PR の plan（run 48312742188）で、20 unit とも `Reusing previous version of kreuzwerker/docker from the dependency lock file` が出て、差分は `No changes` だった。vault-secrets は対象から外れ、plan の exit_code は 0 だった（「Fail if plan failed」が skipped）。マージで走ったのは gitleaks だけだった
+- Codex レビューで指摘 3 件。①② は 2e7e57c で対応した。③ は残タスク
+- 手元: `~/.config/mise/config.toml` の terraform を `"latest"` から `"1.16.4"` に変えた（git 管理の外）
 
 ## 次の行動
+
+HCSEC-2026-64 関連（上から順に）:
+
+- A. `feat/zabbix-8-prep` を master に追従させる。workflow の 2 ファイルと renovate.json で #215 と衝突する
+- B. （PR #216 で対応中。plan が通ればマージ）Codex の指摘 ③: terragrunt の wget にチェックサム照合を足す。`actions/checkout@v4` と `peter-evans/find-comment@v3`・`create-or-update-comment@v4` を SHA に固定する。setup-terraform も terraform の zip を照合しない（`tc.downloadTool` のみ）
+- C. **HashiCorp が provider の調査完了を出したら**: vault-secrets の lock を `terraform providers lock` で作る（4.8.0）。plan / apply の run-all から `--terragrunt-exclude-dir vault-secrets` を外す。それまで vault-secrets は init / apply しない
+- D. 鍵のローテーションが確認できたら、Renovate の hashicorp/vault の追従を戻す。そのとき minor / patch にも `minimumReleaseAge` を掛ける
+- E. self-hosted ランナー（monitoring-lab）の実機で、provider キャッシュと実行ログを同じ観点で調べる（未実施）
+- F. Cursor の hashicorp.terraform / hashicorp.hcl 拡張の自動更新の停止は、ユーザーが自分で設定する（方法は上のドキュメントに書いた）
+
+以前からのもの:
 
 1. 本番での再起動の確認（未実施。やるかはユーザーの判断。数分、ハニーポットの監視が止まる）: `docker restart monitoring-lab-wow-exporter` の前後で `sum(wowhoneypot_http_requests_total)` が減らないこと、ログに `checkpoint restored` が出ることを見る
 2. 件数の多めの表示: 2026-11-01 08:17Z と 09:46Z の再起動による `increase()` の跳ねは、すでに記録されていて消せない。その時刻を含む表示期間では件数が多めに出る。09:46Z の跳ねが最後のはず（チェックポイント導入時）。それ以降の再起動で跳ねないことを、1 か自然な再起動で確かめる
@@ -40,6 +55,11 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 12. （軽い）Dependabot のラベル `dependencies`・`mcp` がリポジトリに無い。作るか `dependabot.yml` から消す
 
 ## 決定事項・メモ
+
+- **`git switch -c X origin/master` で作ったブランチは origin/master を追跡する**（2026-12-09）。引数なしの `git push` は master に向かいかねない。push は `git push -u origin X:X` と、push 先を明示する
+- labo の `.gitignore` は CRLF。Python で書き換えるときは `newline=''` を使う。使わないと全行の差分になる（2026-12-09 に一度やった）
+- infra-guard はプロンプトの文中にある「apply」にも反応する。codex-review へのプロンプトはファイルに書いて `-f` で渡す
+- plan ジョブの成否は、ジョブの pass やステップの conclusion では判断できない（`continue-on-error` があるため）。「Fail if plan failed」が skipped かどうかで見る
 
 - **応答の中で英字だけの行が「（英語の行を伏せた。日本語での書き直しを待て）」に置き換わり、ユーザーに届かないことがある**（2026-11-01、`!` で打つコマンドを 2 回取りこぼした）。どこで伏せているかは未調査。コマンドを渡すときは「打つコマンド → ! …」のように、日本語と同じ行に入れる
 - **PR のマージは Claude からは止められることがある**（2026-11-01、auto mode の判定が `Merge Without Review` で拒否した）。ユーザーがその PR のマージをはっきり指示したときは通った。予告に対してユーザーが別の操作で応じただけでは、マージの許可と読まない
