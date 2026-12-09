@@ -1,6 +1,6 @@
 # SESSION_STATE
 
-最終更新: 2026-12-01
+最終更新: 2026-12-09
 
 ## 現在の状況
 
@@ -12,9 +12,26 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 **「次のローテーションは 2026-11-02 0:00 JST 頃」という以前の記述は誤りだった。取り消す。** 実際は 2026-11-01 0:00 JST（10-31 15:00Z）に起きていた。日付を数え違えたまま、ファイルの時刻を見ずに書いていた。週次の基準は「土曜 → 日曜に替わる 0:00 JST」。11-07 15:00Z（11-08 0:00 JST）にも同じ時刻に起きたことを、同期ログで確かめた。次は 11-14 15:00Z。
 
+**HashiCorp CI 侵害（HCSEC-2026-64、2026-12-05）の対応中。** provider と CI の依存の固定は #215（c55382a）と #216（a8397e8）で master に入り、2026-12-09 にこのブランチへもマージした（1129c65）。HashiCorp は 12/8 時点で「公開済みリリースの改ざんの証拠なし」としている。ただし HashiCorp 管理の provider の調査は「続行中」で、鍵のローテーション完了もリリース制限の解除も、まだ発表されていない（12/9 に確認。https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844 ）。調査の記録: https://claude.ai/artifact/1iQhzbzrzjwdk8tqvShdoE
+
 **Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない）。手順は `docs/zabbix-8-upgrade.md`。
 
-## 前回の戦果（2026-11-14: 細かい残タスクの片付け）
+## 前回の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
+
+- 調査（読み取りのみ）: WSL・Windows 側の HashiCorp 製品、lock ファイル、provider キャッシュに、12/5 以降に入った物は無かった。公開 IOC での照合（bash_history・hosts・/var/log・~/repos）も 0 件だった。self-hosted ランナーの実機は調べていない
+- 公式 SHA256SUMS との照合: mise の terraform 1.16.4・1.10.5、kreuzwerker/docker 3.9.0、terragrunt 0.68.0 は、公式の値と一致した。terraform と docker provider は、署名（HashiCorp の主鍵 C874…72D7468F、kreuzwerker の鍵 0DCE698927DAF8EC）も通った。docker provider は、lock の zh:／h1: とも一致した
+- #215 の内容:
+  - `.terraform.lock.hcl` を追跡対象にし、20 unit に配置した（docker 3.9.0）
+  - root.hcl の docker provider を `3.9.0`、vault-secrets の hashicorp/vault を `4.8.0` に完全固定した
+  - CI の init を `TF_CLI_ARGS_init=-lockfile=readonly` にし、vault-secrets を plan / apply の run-all から外した
+  - setup-terraform を v3.1.2 の SHA に固定し、Renovate の hashicorp/vault 追従を止めた
+- #216 の内容: checkout と peter-evans の 2 つを SHA に固定した。terragrunt と terraform のバイナリを、公式の値で照合するようにした。plan の起動条件に、terraform-plan.yml と terraform-apply.yml 自身を足した
+- 確認: 両 PR の plan で、20 unit とも lock から docker 3.9.0 を使い、`No changes` だった。照合の 2 ステップは、ランナーの上で `OK` を返した。マージで走ったのは gitleaks だけだった
+- terraform-apply は 2026-12-09 に `gh workflow disable` で止め、#215 のマージの後で `enable` に戻した
+- このブランチへのマージで衝突したのは renovate.json だけで、zabbix-server-local と hashicorp/vault の両方のルールを残して解いた
+- 手元: `~/.config/mise/config.toml` の terraform を `"latest"` から `"1.16.4"` に変えた（git 管理の外）
+
+## 前々回の戦果（2026-11-14: 細かい残タスクの片付け）
 
 - **#197**（945d5b0）`scripts/build-wow-exporter.sh` の ssh を `build-zabbix-server.sh` に揃えた。鍵パスの決め打ちと `StrictHostKeyChecking=no` をやめ、実行権限を付けた（100755）。確かめたのは `bash -n` だけ。本番でのビルドは未検証
 - **#198**（9aa7dac）Grafana の `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH`（初期コミットから存在しない `home.json` を指していた）を外した。ユーザーの決定で、標準のホームに戻す案を採った。PR の plan で置き換わるのが `docker_container.service["grafana"]` だけ（理由は env）と確かめてからマージした。本番への反映は success（grafana は 1 件作り直し、他の 19 モジュールは変更 0）。ホームに「Welcome to Grafana」が出て、ダッシュボード 10 枚が残っていることを、ユーザーが画面で確かめた
@@ -29,14 +46,14 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
   - 確認: pytest 71 件 pass。上位で切った後に除く実装に差し替えると、足したテストが落ちる。#197 のスクリプトでの本番ビルドが通った（`9e671a0e9408`）。入れ替えの前後で、通算の件数は 57,863 → 57,863（跳ねも減りもなし。ただし間に新しい行が無かった）、ログに `checkpoint restored: 141 counter series, 4 files`。一覧は 20 件で proxy は 0 件、24h の数は 147 → 146（proxy の分か、窓がずれた分かは区別できない）。ダッシュボードは `sync-config.sh grafana` で配った。新規パスの表から `IP:80` の行が消え、押し出されていたパス（`/.env-sample`、phpunit など）が入ったことを、ユーザーが画面で確かめた（説明文はマウスを載せたときに出るもので、見ていない）
 - `.codex-review` を master にも入れた（#199 に同梱）
 
-## 前々回の戦果（2026-11-06: Zabbix 8.0.0 のリハーサル）
+## それ以前の戦果（2026-11-06: Zabbix 8.0.0 のリハーサル）
 
 - `alpine-8.0.0` と `alpine-8.0-latest` が server / web / agent2 / mcp-server のすべてにあることを、Docker Hub の API と `docker manifest inspect` で確認した（pull はしていない）
 - 本番のダンプ（80MB、取得 19 秒）で `scripts/zabbix-upgrade-rehearsal.sh` を手元で実行し、失敗 0 件。`dbversion` 7040000 → 8000000、移行を含む server の起動は 6 秒（手元の環境での値で、本番の見積もりにはそのまま使わない）。web と agent2 は 8.0.0 で応答。MCP は TLS・許可外 IP の 403・読み取りツール 7 個のみ・`maintenance_delete` の拒否を確認。本番の Admin のパスワードで API トークンも発行できた
 - ダンプは本番・手元とも消し、リハーサルのコンテナ・ネットワーク・ボリュームも残っていないことを確認した
 - 未確認: `alpine-8.0.1` での動作、`terragrunt plan` と本番への適用、SwitchBot の実取得、Claude Code からの MCP 接続
 
-## それ以前の戦果（2026-11-01: ハニーポットの表示を「何を狙われているか」が読める形にした）
+## さらに以前の戦果（2026-11-01: ハニーポットの表示を「何を狙われているか」が読める形にした）
 
 - **#172**（c285924）exporter に `insights.py` を足した。ログの時刻で 1 時間ごとに数え、直近の種類別・上位（パス・IP・UA・ASN・国）を `wowhoneypot_recent_*` で出す。新規パス: 初見の時刻を `/data/wow-state/first_seen.json`（ボリューム `monitoring-lab-wow_state`）に残し、直近 7 日の新規を `wowhoneypot_new_path_*` で出す。分類を 7 種足した（ai-agent=/mcp・/sse、config-leak、backup、app-exploit、vpn-appliance、cms、proxy）。2 世代・13,114 件で `other` が 13.9% → 5.8%。上位ゲージが落ちた系列を残す不具合も直した。pytest を初めて導入した
 - **#173**（be21b6b）ダッシュボードの文言を平坦にした。問いかけの見出しや比喩をやめ、新規パス・前期間比・上位・初回観測などの用語にした（ユーザーから「AI がすぎる」と指摘があった）
@@ -50,6 +67,16 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 ## 次の行動
 
+HCSEC-2026-64 関連:
+
+- A. **HashiCorp が provider の調査完了を出したら**: vault-secrets の lock を `terraform providers lock` で作る（4.8.0）。plan / apply の run-all から `--terragrunt-exclude-dir vault-secrets` を外す。それまで vault-secrets は init / apply しない。続報は上の URL で見る
+- B. 鍵のローテーションが確認できたら、Renovate の hashicorp/vault の追従を戻す。そのとき minor / patch にも `minimumReleaseAge` を掛ける
+- C. self-hosted ランナー（monitoring-lab）の実機で、provider キャッシュと実行ログを同じ観点で調べる（未実施。やるかはユーザーの判断）
+- D. Cursor の hashicorp.terraform / hashicorp.hcl 拡張の自動更新の停止は、ユーザーが自分で設定する（方法は上の調査の記録に書いた）
+- E. （軽い）gitleaks.yml と mcp-ci.yml の Action はまだタグ参照のまま。SHA で固定した Action は Renovate も Dependabot も追従しないので、上げるときは手で替える。terraform / terragrunt の版を上げるときは、workflow の照合値も替える
+
+以前からのもの:
+
 1. Zabbix 8.0: 4 リポジトリに `alpine-8.0.1` が載るのを待つ。載ったらタグの既定値（`terraform/envs/local/zabbix/terragrunt.hcl`、`terraform/envs/local/zabbix-agent/terragrunt.hcl`、`config/zabbix/server/Dockerfile`）を上げ、`docs/zabbix-8-upgrade.md` の 2 のリハーサルをそのタグで撃ち直してから、3 以降へ進む。ユーザーの決定（2026-11-05、11-06 に再確認）: 本番は 8.0.1 を待つ。理由: `.0` は動かし続けて初めて出る不具合の修正前で、DB の移行は戻せず切り戻すと移行後のデータを失う。MCP も、運用する版とセットで使い始める（手元の写しで先に試す案は見送った）。公式の予定は無く、過去の `.0` → `.1` は 21〜48 日なので、11 月下旬〜12 月下旬と推定。11 月の最終週から覗く。MCP は読み取り専用のまま。`ZBX_MCP_ALLOWEDIP` は、RTX の DHCP レンジを含む `/26` に決めた（2026-11-06 のユーザーの決定。VPN の接続先も同じプールなので許可に入るのは想定内。公開リポジトリなので値は書かない）。secret は 2026-11-06 に登録した。RTX の設定では、8443 は IPv4 でも IPv6 でも外から通していない（2026-11-06 に `show config` で確認）。MCP の起動後に、実際に外からも叩いて確かめる。PR は 8.0.1 まで作らない（マージすると本番に適用される）
 2. （軽い）`scripts/build-wow-exporter.sh` の `rsync` に `--exclude .venv` を足す。手元のテスト用 venv まで送られ、build context が 27.68MB になっていた（イメージの中身には入らない）
 3. （軽い・別件）新規パスと上位パスのラベルは 64 文字で切っており（`main.py` の `k[:64]`）、先頭 64 文字が同じ別のパスは同じ系列に上書きされる（Codex の指摘、コードで確認）。長いパスでたまに起きる程度
@@ -61,6 +88,12 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 9. （軽い）`categorize_path` は `%2e` を含むだけでパストラバーサルにする。`/%2eaws/s3/config.json`（`.aws` を符号化しただけで、狙いは認証情報）もトラバーサルになる。急がない
 
 ## 決定事項・メモ
+
+- **`git switch -c X origin/master` で作ったブランチは origin/master を追跡する**（2026-12-09）。引数なしの `git push` は master に向かいかねない。push は `git push -u origin X:X` と、push 先を明示する
+- **SESSION_STATE.md の最新は、master ではなく作業中のブランチにあることがある**（2026-12-09 に、master の 11-01 版を土台に書いてしまい、取り消した）。書く前に `git log --all -3 -- SESSION_STATE.md` で、どのブランチが新しいかを見る
+- labo の `.gitignore` は CRLF。Python で書き換えるときは `newline=''` を使う。使わないと全行の差分になる
+- infra-guard はプロンプトの文中にある「apply」にも反応する。codex-review へのプロンプトはファイルに書いて `-f` で渡す
+- plan ジョブの成否は、ジョブの pass やステップの conclusion では判断できない（`continue-on-error` があるため）。「Fail if plan failed」が skipped かどうかで見る。ログの行頭にはジョブ名とステップ名が付くので、`^` を付けた grep では拾えない
 
 - **`master` のまま `scripts/setup-remote-config.sh` を実行しない**（`feat/zabbix-8-prep` のマージまで）。本番の `init-zabbix-server.sh` は `docker-entrypoint.sh` を経由するが、master の版は経由しない。上書きして再起動すると `ZBX_DB_*` が渡らず、server は DB に繋がらないはず（実際に動かしては確かめていない）。ブランチではこのスクリプトを廃止した。本番ホストのファイルは、切り戻しに要るので移行後もしばらく残す
 - **`.env` の `DOCKER_HOST=npipe:...` は 2026-11-06 にコメントにした**（Windows 側から写した名残。`grep -c '^DOCKER_HOST=' .env` は 0）。この値があると手元の `docker` が `Failed to initialize: protocol not available` で止まる。別のマシンに写した `.env` やスキルの注意書きには同じ罠が残りうる。Terraform は `TF_DOCKER_HOST` を見るので、この値を使わない
