@@ -28,7 +28,7 @@ jobs:
       TF_TOKEN_app_terraform_io: "${{ secrets.TF_API_TOKEN }}"
       TF_IN_AUTOMATION: "true"
       # HCSEC-2026-64 対応（2026-12-09）: init はコミット済みの .terraform.lock.hcl に従い、lock の書き換えを許さない。
-      # lock が無い unit（vault-secrets）は init で失敗する。provider の調査完了後に lock を作るまでの意図した挙動
+      # lock の無い vault-secrets は run-all から外している（HashiCorp の provider 調査完了後に lock を作って戻す）
       TF_CLI_ARGS_init: "-lockfile=readonly"
       # HCP Terraform の organization（root.hcl の get_env）。未設定だと
       # プレースホルダ YOUR_TF_ORG で backend init が unauthorized になる
@@ -86,6 +86,7 @@ jobs:
           set +e
           TF_INPUT=false TERRAGRUNT_FORWARD_TF_STDOUT=true terragrunt run-all plan \
             --terragrunt-parallelism 6 \
+            --terragrunt-exclude-dir vault-secrets \
             -lock=false \
             2>&1 | tee /tmp/plan_output_raw.txt
           PLAN_EXIT_CODE=${PIPESTATUS[0]}
