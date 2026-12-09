@@ -57,7 +57,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2（HCSEC-2026-64 対応で SHA 固定）
@@ -66,11 +66,21 @@ jobs:
           # wrapper を無効化して plan 出力を直接キャプチャ
           terraform_wrapper: false
 
+      - name: Verify Terraform binary
+        run: |
+          # setup-terraform は取得した zip を照合しないので、展開後のバイナリを照合する。
+          # 値は terraform 1.10.5 linux_amd64 の公式 zip の中身（zip は署名付き SHA256SUMS で照合済み、2026-12-09）。
+          # terraform_version を上げるときはこの値も替える
+          echo "971d83d156b45f42f64775bd1cfc5eec5822bfeaf422d195ec24842acd4be64e  $(command -v terraform)" | sha256sum -c -
+
       - name: Install Terragrunt
         run: |
           TG_VERSION="0.68.0"
+          # 公式 SHA256SUMS（v0.68.0）の terragrunt_linux_amd64 の値。版を上げるときはこの値も替える
+          TG_SHA256="bd5047a95f197ec9e18807f9b01e6f0825d59e4fde27e5b84a3f9d27b2d6ca00"
           wget -q -O /tmp/terragrunt \
             "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          echo "${TG_SHA256}  /tmp/terragrunt" | sha256sum -c -
           chmod +x /tmp/terragrunt
           sudo mv /tmp/terragrunt /usr/local/bin/terragrunt
           terragrunt --version
@@ -104,7 +114,7 @@ jobs:
         continue-on-error: true
 
       - name: Find existing plan comment
-        uses: peter-evans/find-comment@v3
+        uses: peter-evans/find-comment@3eae4d37986fb5a8592848f6a574fdf654e61f9e # v3
         id: find_comment
         with:
           issue-number: "${{ github.event.pull_request.number }}"
@@ -112,7 +122,7 @@ jobs:
           body-includes: "<!-- terragrunt-plan-comment -->"
 
       - name: Post Plan Comment
-        uses: peter-evans/create-or-update-comment@v4
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4
         with:
           comment-id: "${{ steps.find_comment.outputs.comment-id }}"
           issue-number: "${{ github.event.pull_request.number }}"
