@@ -74,7 +74,8 @@ terraform {
   required_providers {
     docker = {
       source  = "kreuzwerker/docker"
-      version = "~> 3.0"
+      # HCSEC-2026-64 対応で完全固定（2026-12-09）。3.9.0 は公式 SHA256SUMS と署名を照合済み
+      version = "3.9.0"
     }
   }
 }
