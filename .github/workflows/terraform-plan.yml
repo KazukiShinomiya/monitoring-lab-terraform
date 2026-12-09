@@ -27,6 +27,9 @@ jobs:
     env:
       TF_TOKEN_app_terraform_io: "${{ secrets.TF_API_TOKEN }}"
       TF_IN_AUTOMATION: "true"
+      # HCSEC-2026-64 対応（2026-12-09）: init はコミット済みの .terraform.lock.hcl に従い、lock の書き換えを許さない。
+      # lock が無い unit（vault-secrets）は init で失敗する。provider の調査完了後に lock を作るまでの意図した挙動
+      TF_CLI_ARGS_init: "-lockfile=readonly"
       # HCP Terraform の organization（root.hcl の get_env）。未設定だと
       # プレースホルダ YOUR_TF_ORG で backend init が unauthorized になる
       TF_CLOUD_ORGANIZATION: "${{ secrets.TF_CLOUD_ORGANIZATION }}"
@@ -57,7 +60,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2（HCSEC-2026-64 対応で SHA 固定）
         with:
           terraform_version: "1.10.5"
           # wrapper を無効化して plan 出力を直接キャプチャ
