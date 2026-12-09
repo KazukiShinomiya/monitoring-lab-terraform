@@ -7,6 +7,9 @@ on:
     paths:
       - "terraform/**"
       - "config/**"
+      # ワークフロー自身の変更（版の固定・照合値など）も、マージ前に plan で通しておく
+      - ".github/workflows/terraform-plan.yml"
+      - ".github/workflows/terraform-apply.yml"
 
 # 同一 PR の古い plan ジョブはキャンセルして最新のみ実行
 concurrency:
