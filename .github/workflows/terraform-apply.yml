@@ -28,6 +28,9 @@ jobs:
     env:
       TF_TOKEN_app_terraform_io: "${{ secrets.TF_API_TOKEN }}"
       TF_IN_AUTOMATION: "true"
+      # HCSEC-2026-64 対応（2026-12-09）: init はコミット済みの .terraform.lock.hcl に従い、lock の書き換えを許さない。
+      # lock の無い vault-secrets は run-all から外している（HashiCorp の provider 調査完了後に lock を作って戻す）
+      TF_CLI_ARGS_init: "-lockfile=readonly"
       # HCP Terraform の organization（root.hcl の get_env）。未設定だと
       # プレースホルダ YOUR_TF_ORG で backend init が unauthorized になる
       TF_CLOUD_ORGANIZATION: "${{ secrets.TF_CLOUD_ORGANIZATION }}"
@@ -57,19 +60,29 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2（HCSEC-2026-64 対応で SHA 固定）
         with:
           terraform_version: "1.10.5"
           terraform_wrapper: false
 
+      - name: Verify Terraform binary
+        run: |
+          # setup-terraform は取得した zip を照合しないので、展開後のバイナリを照合する。
+          # 値は terraform 1.10.5 linux_amd64 の公式 zip の中身（zip は署名付き SHA256SUMS で照合済み、2026-12-09）。
+          # terraform_version を上げるときはこの値も替える
+          echo "971d83d156b45f42f64775bd1cfc5eec5822bfeaf422d195ec24842acd4be64e  $(command -v terraform)" | sha256sum -c -
+
       - name: Install Terragrunt
         run: |
           TG_VERSION="0.68.0"
+          # 公式 SHA256SUMS（v0.68.0）の terragrunt_linux_amd64 の値。版を上げるときはこの値も替える
+          TG_SHA256="bd5047a95f197ec9e18807f9b01e6f0825d59e4fde27e5b84a3f9d27b2d6ca00"
           wget -q -O /tmp/terragrunt \
             "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          echo "${TG_SHA256}  /tmp/terragrunt" | sha256sum -c -
           chmod +x /tmp/terragrunt
           sudo mv /tmp/terragrunt /usr/local/bin/terragrunt
           terragrunt --version
@@ -86,6 +99,7 @@ jobs:
           TF_INPUT=false TERRAGRUNT_FORWARD_TF_STDOUT=true \
             terragrunt run-all apply -auto-approve \
             --terragrunt-exclude-dir github-runner \
+            --terragrunt-exclude-dir vault-secrets \
             2>&1 | tee /tmp/apply_output.txt
           APPLY_EXIT_CODE=${PIPESTATUS[0]}
 

@@ -39,6 +39,11 @@
       "enabled": false
     },
     {
+      "description": "HCSEC-2026-64 対応で一時停止（2026-12-09）。HashiCorp の調査完了と鍵ローテーションの確認後に再開する。再開時は minor / patch にも minimumReleaseAge を掛ける",
+      "matchPackageNames": ["hashicorp/vault"],
+      "enabled": false
+    },
+    {
       "description": "メジャー更新は破壊的変更を伴いやすいので分離・要レビュー",
       "matchUpdateTypes": ["major"],
       "addLabels": ["major-update"],

@@ -40,7 +40,9 @@ terraform {
   required_providers {
     vault = {
       source  = "hashicorp/vault"
-      version = "~> 4.0"
+      # HCSEC-2026-64 対応で完全固定（2026-12-09）。4.x の最終版 4.8.0（2025-04-23 公開）。
+      # lock ファイルは HashiCorp が provider の調査完了を出してから作る。それまで init / apply しない
+      version = "4.8.0"
     }
   }
 }

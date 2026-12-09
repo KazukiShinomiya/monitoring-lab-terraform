@@ -5,7 +5,7 @@
 # ----- Terraform関連 -----
 # Terraformのプラグインキャッシュ
 .terraform/
-.terraform.lock.hcl
+# .terraform.lock.hcl は追跡する（HCSEC-2026-64 対応 2026-12-09: provider を lock で固定）
 
 # Stateファイル（機密情報を含む可能性）
 *.tfstate
