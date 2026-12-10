@@ -1,6 +1,6 @@
 # SESSION_STATE
 
-最終更新: 2026-12-09
+最終更新: 2026-12-10
 
 ## 現在の状況
 
@@ -14,9 +14,28 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 **HashiCorp CI 侵害（HCSEC-2026-64、2026-12-05）の対応中。** provider と CI の依存の固定は #215（c55382a）と #216（a8397e8）で master に入り、2026-12-09 にこのブランチへもマージした（1129c65）。HashiCorp は 12/8 時点で「公開済みリリースの改ざんの証拠なし」としている。ただし HashiCorp 管理の provider の調査は「続行中」で、鍵のローテーション完了もリリース制限の解除も、まだ発表されていない（12/9 に確認。https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844 ）。調査の記録: https://claude.ai/artifact/1iQhzbzrzjwdk8tqvShdoE
 
-**Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない）。手順は `docs/zabbix-8-upgrade.md`。
+**12/9 16:13 UTC の続報で「HCP Terraform の環境の中に不正なアクセスを確認」と発表され、HCP Terraform は停止中。** このプロジェクトの state は HCP Terraform にある（`root.hcl` の `cloud {}`）。顧客の state が読まれたとは発表されていない。self-managed 製品（Terraform・Vault 本体）は対象外とされた。12/10 に state に入りうる秘密をコードから洗い、外から使える `GH_RUNNER_PAT` だけを先に替えた。残りは HCP が戻り apply できるようになってから替える（下記）。HCP が止まっている間は CI の plan / apply も通らないはず（未確認）。
 
-## 前回の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
+**Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない。2026-12-10 にも無かった。`alpine-8.0-latest` は 12-08 に 4 つとも再び更新されたが、`zabbix-server-pgsql` の amd64 は `ZBX_VERSION=8.0.0`・`org.opencontainers.image.version=8.0.0` のまま。残り 3 つは更新日時しか見ていない）。手順は `docs/zabbix-8-upgrade.md`。
+
+## 前回の戦果（2026-12-10: HCP Terraform 侵入の続報を受けて、state の秘密を洗い、ランナーの PAT を替えた）
+
+- state に平文で入りうる秘密を、コードから洗った（state 自体は読んでいない。HCP 停止中で、トークンは `.env`）。コンテナの `env`（`modules/docker_container/main.tf:88`）と vault-secrets の `data_json` が state に入る
+  - 外から使える: `GH_RUNNER_PAT`（github-runner）、`SLACK_WEBHOOK_URL`（vault-secrets）、`SWITCHBOT_TOKEN`/`SECRET`（zabbix）、`NEW_RELIC_LICENSE_KEY`（newrelic）。別枠で `TF_API_TOKEN`
+  - LAN の中のみ: `POSTGRES_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`ZABBIX_PASSWORD`
+  - state に入らない: `SSH_PRIVATE_KEY`（鍵のパスで、provider 設定のみ）、`VAULT_TOKEN`（provider 設定のみ）、`ZBX_MCP_ALLOWEDIP`（このブランチのみで未適用）
+  - github-runner と vault-secrets は CI の apply から外れている。過去に手で apply していれば state があるが、有無は未確認
+- `GH_RUNNER_PAT` は fine-grained、対象は `monitoring-lab-terraform` のみ、権限は metadata の読みと administration の読み書きだけ（ユーザーの画面で確認）。ランナーは docker.sock をマウントしているので、偽ランナーにジョブを取られるとホストの root 相当になるのが一番の筋
+- リポジトリの読み取り点検（gh api）: ランナーは `monitoring-lab-runner-01`（id 26）の 1 台のみ、コラボレーターは本人のみ、招待・deploy key・webhook・ruleset は 0 件、最終 push（12/09 23:14Z）は Dependabot の opentelemetry 更新。master にブランチ保護は無い（以前から）。改ざんの跡は無かったが、API の呼び出し履歴は見られない
+- ユーザーが PAT を Regenerate した（新しい期限 **2027-12-10**）。secret の `updated_at` が 2026-03-29T05:39:18Z → 2026-12-10T12:06:20Z になったのを API で確認。`.env` はユーザーが更新した（私は見ていない）。作り直した後もランナーは online のまま
+- 新しい PAT でランナーが再登録できるかは未確認。コンテナの env は古い値のままなので、コンテナが再起動すると登録に失敗しうる。github-runner の unit を手で apply して env を差し替えるまでの間の話
+- 残りの秘密は HCP が戻ってから替える、とユーザーと決めた。理由: Slack は替えると通知が止まる、SwitchBot は替えると Zabbix の取得が apply まで止まり、繋いでいる機器も困るものは無いとのこと、New Relic は被害が小さい、`TF_API_TOKEN` は HCP 自体が止まっている
+
+- アラート対応 2 件（同日）:
+  - `VaultSealedOrDown`（11-28 から）: 自宅サーバーが 2026-11-28 13:28:46 に起動しており（理由は未確認）、Vault が sealed のまま 12 日経っていた。決定事項の手順でユーザーが unseal し、`/v1/sys/health` が 200・`sealed: False` になったのを確認。12 日間 sealed でも何も壊れなかった（いま Vault を読むものが無い）ので、critical である必要は薄いかもしれない（未決）
+  - `TargetDown`（`antipiracy_crawler`、12-05 から）: ラズパイ（imageserver、`ssh img254`）の `crawler` と `crawler_scheduler` が 2026-12-05T15:19:38Z に同時に exit 137（`oom=false`）で止まっていた。`unless-stopped` なので明示的に止められた扱いになり、ラズパイを再起動しても戻らなかった。止めたのが誰・何かは不明（RTC が無く起動直後の時刻がずれ、journal の時刻検索が効かない）。ユーザーが `docker start crawler crawler_scheduler` で起動し、ラズパイ内から `/metrics` が 200 を返すのを確認。Prometheus 側の回復と RESOLVED の通知は未確認
+
+## 前々回の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
 
 - 調査（読み取りのみ）: WSL・Windows 側の HashiCorp 製品、lock ファイル、provider キャッシュに、12/5 以降に入った物は無かった。公開 IOC での照合（bash_history・hosts・/var/log・~/repos）も 0 件だった。self-hosted ランナーの実機は調べていない
 - 公式 SHA256SUMS との照合: mise の terraform 1.16.4・1.10.5、kreuzwerker/docker 3.9.0、terragrunt 0.68.0 は、公式の値と一致した。terraform と docker provider は、署名（HashiCorp の主鍵 C874…72D7468F、kreuzwerker の鍵 0DCE698927DAF8EC）も通った。docker provider は、lock の zh:／h1: とも一致した
@@ -31,7 +50,7 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 - このブランチへのマージで衝突したのは renovate.json だけで、zabbix-server-local と hashicorp/vault の両方のルールを残して解いた
 - 手元: `~/.config/mise/config.toml` の terraform を `"latest"` から `"1.16.4"` に変えた（git 管理の外）
 
-## 前々回の戦果（2026-11-14: 細かい残タスクの片付け）
+## それ以前の戦果（2026-11-14: 細かい残タスクの片付け）
 
 - **#197**（945d5b0）`scripts/build-wow-exporter.sh` の ssh を `build-zabbix-server.sh` に揃えた。鍵パスの決め打ちと `StrictHostKeyChecking=no` をやめ、実行権限を付けた（100755）。確かめたのは `bash -n` だけ。本番でのビルドは未検証
 - **#198**（9aa7dac）Grafana の `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH`（初期コミットから存在しない `home.json` を指していた）を外した。ユーザーの決定で、標準のホームに戻す案を採った。PR の plan で置き換わるのが `docker_container.service["grafana"]` だけ（理由は env）と確かめてからマージした。本番への反映は success（grafana は 1 件作り直し、他の 19 モジュールは変更 0）。ホームに「Welcome to Grafana」が出て、ダッシュボード 10 枚が残っていることを、ユーザーが画面で確かめた
@@ -73,6 +92,12 @@ HCSEC-2026-64 関連:
 - B. 鍵のローテーションが確認できたら、Renovate の hashicorp/vault の追従を戻す。そのとき minor / patch にも `minimumReleaseAge` を掛ける
 - C. self-hosted ランナー（monitoring-lab）の実機で、provider キャッシュと実行ログを同じ観点で調べる（未実施。やるかはユーザーの判断）
 - D. Cursor の hashicorp.terraform / hashicorp.hcl 拡張の自動更新の停止は、ユーザーが自分で設定する（方法は上の調査の記録に書いた）
+- F. **HCP Terraform が再開したら**（続報は上の URL）:
+  1. HashiCorp が顧客の state への影響をどう発表したかを見る
+  2. github-runner の unit を手で apply して、コンテナの env を新しい `GH_RUNNER_PAT` にする。ランナーが再登録して online になるのを確かめる
+  3. 残りを替える。外から使える `SLACK_WEBHOOK_URL`・`SWITCHBOT_TOKEN`/`SECRET`・`NEW_RELIC_LICENSE_KEY`・`TF_API_TOKEN`（GitHub secret と `.env` の `TF_TOKEN_app_terraform_io` の 2 か所）が先、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも GitHub secret と `.env` の両方を替えてから apply。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
+  4. ついでに: GitHub secret に `ZABBIX_PASSWORD` が無く、CI の apply では Grafana の Zabbix 用パスワードが既定値 `"zabbix"` になっているはず（`grafana/terragrunt.hcl:66`、未確認）
+- `GH_RUNNER_PAT` の期限は 2027-12-10。切れるとランナーの再登録ができず CI が止まる
 - E. （軽い）gitleaks.yml と mcp-ci.yml の Action はまだタグ参照のまま。SHA で固定した Action は Renovate も Dependabot も追従しないので、上げるときは手で替える。terraform / terragrunt の版を上げるときは、workflow の照合値も替える
 
 以前からのもの:
