@@ -1,6 +1,6 @@
 # SESSION_STATE
 
-最終更新: 2026-12-10
+最終更新: 2026-12-16
 
 ## 現在の状況
 
@@ -14,11 +14,25 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 **HashiCorp CI 侵害（HCSEC-2026-64、2026-12-05）の対応中。** provider と CI の依存の固定は #215（c55382a）と #216（a8397e8）で master に入り、2026-12-09 にこのブランチへもマージした（1129c65）。HashiCorp は 12/8 時点で「公開済みリリースの改ざんの証拠なし」としている。ただし HashiCorp 管理の provider の調査は「続行中」で、鍵のローテーション完了もリリース制限の解除も、まだ発表されていない（12/9 に確認。https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844 ）。調査の記録: https://claude.ai/artifact/1iQhzbzrzjwdk8tqvShdoE
 
-**12/9 16:13 UTC の続報で「HCP Terraform の環境の中に不正なアクセスを確認」と発表され、HCP Terraform は停止中。** このプロジェクトの state は HCP Terraform にある（`root.hcl` の `cloud {}`）。顧客の state が読まれたとは発表されていない。self-managed 製品（Terraform・Vault 本体）は対象外とされた。12/10 に state に入りうる秘密をコードから洗い、外から使える `GH_RUNNER_PAT` だけを先に替えた。残りは HCP が戻り apply できるようになってから替える（下記）。HCP が止まっている間は CI の plan / apply も通らないはず（未確認）。
+**12/9 16:13 UTC の続報で「HCP Terraform の環境の中に不正なアクセスを確認」と発表され、HCP Terraform は止まっていた。12/15 05:33 UTC に "fully restored" と発表された**（status ページは 12/16 の時点でまだ Monitoring）。このプロジェクトの state は HCP Terraform にある（`root.hcl` の `cloud {}`）。顧客の state・variables が読まれたかには、12/15 の時点でも触れていない（「影響を受けた一部の顧客には直接連絡した」のみ。こちらに連絡は来ていない）。秘密やトークンを替えよという勧めも無い。HashiCorp は再開にあたり全 workspace の auto-apply を切った（Local 実行のこちらへの影響は未確認）。監査ログは 2026-11-26 以降の分を 12/28 まで残す（Audit trails API は Standard/Premium 向け）。self-managed 製品（Terraform・Vault 本体）は対象外とされた。秘密の入れ替えは 12/16 に `GH_RUNNER_PAT` の反映と `TF_API_TOKEN` まで済んだ。残りは下記。
 
-**Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない。2026-12-10 にも無かった。`alpine-8.0-latest` は 12-08 に 4 つとも再び更新されたが、`zabbix-server-pgsql` の amd64 は `ZBX_VERSION=8.0.0`・`org.opencontainers.image.version=8.0.0` のまま。残り 3 つは更新日時しか見ていない）。手順は `docs/zabbix-8-upgrade.md`。
+**Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない。2026-12-10 にも無かった。`alpine-8.0-latest` は 12-08 に 4 つとも再び更新されたが、`zabbix-server-pgsql` の amd64 は `ZBX_VERSION=8.0.0`・`org.opencontainers.image.version=8.0.0` のまま。残り 3 つは更新日時しか見ていない。2026-12-16 にも 4 つとも無く、`alpine-8.0-latest` の最終更新は 12-08 のまま。8.0.0 から 41 日）。手順は `docs/zabbix-8-upgrade.md`。
 
-## 前回の戦果（2026-12-10: HCP Terraform 侵入の続報を受けて、state の秘密を洗い、ランナーの PAT を替えた）
+## 前回の戦果（2026-12-16: HCP Terraform の再開を受けて、ランナーに新しい PAT を入れ、HCP のトークンを替えた）
+
+- HCSEC-2026-64 の続報を読んだ（12/15 05:33 UTC までの投稿）。要点は「現在の状況」に書いた。ほかに、署名鍵の露出の調査は完了して「漏れた証拠なし」。HashiCorp が維持する provider は真正性を確認済みとされた。新しいリリースの制限と「自動アップグレードを控えよ」の勧めは、解いたとは書かれていない
+- github-runner の unit を手で当てた（このブランチから。github-runner・network・root.hcl・docker_container モジュールは master と差分 0 を確認）
+  - 先に plan を `-out` で保存し、`terraform show -json` で「変わるのは `docker_container.service["github-runner"]` 1 件、作り直しの理由は `env` のみ」と確かめてから、その plan だけを当てた。スクリプトは `.env` を読むので、ユーザーが `!` で打った。plan ファイルは終了時に消した
+  - 14:14:51Z に新しいコンテナが起動し、新しい PAT で `Successfully replaced the runner`。古いセッションが残っていて `A session for this runner already exists.` を繰り返し、14:17:38Z に `Listening for Jobs`。API でも online・busy false（id 26 のまま）。RestartCount 0
+  - 古いコンテナの destroy が 0 秒で終わり、登録解除が走っていない。`stop_timeout = 60` があるのに猶予が効かなかった理由は未調査
+- `TF_API_TOKEN` を替えた。新しいユーザートークン `monitoring-lab-cli-2026-12`（期限 **2027-12-16**）
+  - 手順: ユーザーが HCP で発行し、`.env` を書き換えた。その値で `organizations/<org>/workspaces` API が 200 を返すのを見てから、同じ値を `gh secret set` に流した。値は表示せず、トークンの sha256 の先頭 8 桁で新旧を照合した
+  - secret の更新日時は 2026-10-25T04:14:12Z → 2026-12-16T14:27:42Z。新しいトークンで手元の plan が `No changes`
+  - 古いトークンの削除の後にも新しい方で 200。ただし古い方を消したことは、こちらの出力からは確かめていない（ユーザーの画面での確認待ち）
+  - CI が新しい secret で通るかは、次の terraform の PR の plan まで分からない
+- Zabbix の `alpine-8.0.1` は 4 リポジトリとも無かった（上記）
+
+## 前々回の戦果（2026-12-10: HCP Terraform 侵入の続報を受けて、state の秘密を洗い、ランナーの PAT を替えた）
 
 - state に平文で入りうる秘密を、コードから洗った（state 自体は読んでいない。HCP 停止中で、トークンは `.env`）。コンテナの `env`（`modules/docker_container/main.tf:88`）と vault-secrets の `data_json` が state に入る
   - 外から使える: `GH_RUNNER_PAT`（github-runner）、`SLACK_WEBHOOK_URL`（vault-secrets）、`SWITCHBOT_TOKEN`/`SECRET`（zabbix）、`NEW_RELIC_LICENSE_KEY`（newrelic）。別枠で `TF_API_TOKEN`
@@ -35,7 +49,7 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
   - `VaultSealedOrDown`（11-28 から）: 自宅サーバーが 2026-11-28 13:28:46 に起動しており（理由は未確認）、Vault が sealed のまま 12 日経っていた。決定事項の手順でユーザーが unseal し、`/v1/sys/health` が 200・`sealed: False` になったのを確認。12 日間 sealed でも何も壊れなかった（いま Vault を読むものが無い）ので、critical である必要は薄いかもしれない（未決）
   - `TargetDown`（`antipiracy_crawler`、12-05 から）: ラズパイ（imageserver、`ssh img254`）の `crawler` と `crawler_scheduler` が 2026-12-05T15:19:38Z に同時に exit 137（`oom=false`）で止まっていた。`unless-stopped` なので明示的に止められた扱いになり、ラズパイを再起動しても戻らなかった。止めたのが誰・何かは不明（RTC が無く起動直後の時刻がずれ、journal の時刻検索が効かない）。ユーザーが `docker start crawler crawler_scheduler` で起動し、ラズパイ内から `/metrics` が 200 を返すのを確認。Prometheus 側の回復と RESOLVED の通知は未確認
 
-## 前々回の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
+## それ以前の戦果（2026-12-09: HCSEC-2026-64 の影響調査と依存の固定）
 
 - 調査（読み取りのみ）: WSL・Windows 側の HashiCorp 製品、lock ファイル、provider キャッシュに、12/5 以降に入った物は無かった。公開 IOC での照合（bash_history・hosts・/var/log・~/repos）も 0 件だった。self-hosted ランナーの実機は調べていない
 - 公式 SHA256SUMS との照合: mise の terraform 1.16.4・1.10.5、kreuzwerker/docker 3.9.0、terragrunt 0.68.0 は、公式の値と一致した。terraform と docker provider は、署名（HashiCorp の主鍵 C874…72D7468F、kreuzwerker の鍵 0DCE698927DAF8EC）も通った。docker provider は、lock の zh:／h1: とも一致した
@@ -92,11 +106,12 @@ HCSEC-2026-64 関連:
 - B. 鍵のローテーションが確認できたら、Renovate の hashicorp/vault の追従を戻す。そのとき minor / patch にも `minimumReleaseAge` を掛ける
 - C. self-hosted ランナー（monitoring-lab）の実機で、provider キャッシュと実行ログを同じ観点で調べる（未実施。やるかはユーザーの判断）
 - D. Cursor の hashicorp.terraform / hashicorp.hcl 拡張の自動更新の停止は、ユーザーが自分で設定する（方法は上の調査の記録に書いた）
-- F. **HCP Terraform が再開したら**（続報は上の URL）:
-  1. HashiCorp が顧客の state への影響をどう発表したかを見る
-  2. github-runner の unit を手で apply して、コンテナの env を新しい `GH_RUNNER_PAT` にする。ランナーが再登録して online になるのを確かめる
-  3. 残りを替える。外から使える `SLACK_WEBHOOK_URL`・`SWITCHBOT_TOKEN`/`SECRET`・`NEW_RELIC_LICENSE_KEY`・`TF_API_TOKEN`（GitHub secret と `.env` の `TF_TOKEN_app_terraform_io` の 2 か所）が先、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも GitHub secret と `.env` の両方を替えてから apply。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
-  4. ついでに: GitHub secret に `ZABBIX_PASSWORD` が無く、CI の apply では Grafana の Zabbix 用パスワードが既定値 `"zabbix"` になっているはず（`grafana/terragrunt.hcl:66`、未確認）
+- A について: 12/15 の発表で「HashiCorp が維持する provider は真正性を確認済み」とされた。A の条件を満たしたと読むかはユーザーに尋ねる（B のリリース制限の解除はまだ）
+- F. **HCP Terraform の再開を受けた秘密の入れ替え**（1・2 と `TF_API_TOKEN` は 12/16 に済み）:
+  1. 残りを 1 つずつ替える。順は `SLACK_WEBHOOK_URL`（次はこれ。Slack アプリの設定で新しい URL を足し、古い方を消す形のはず）→ `SWITCHBOT_TOKEN`/`SECRET` → `NEW_RELIC_LICENSE_KEY`、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも「新しい値を発行 → `.env` と GitHub secret → その unit の plan を `-out` で保存して中身を検査 → 当てる → 古い値を無効にする」。12/16 の github-runner と同じ型（スクリプトは scratchpad にあったので消えうる。型は前回の戦果に書いた）。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
+  2. 確認待ち: 古い HCP トークン `monitoring-lab-cli` を消したか（ユーザーの画面）、CI の plan が新しい secret で通るか（次の terraform の PR）、auto-apply を切られた影響が Local 実行の workspace に無いか
+  3. ついでに: GitHub secret に `ZABBIX_PASSWORD` が無く、CI の apply では Grafana の Zabbix 用パスワードが既定値 `"zabbix"` になっているはず（`grafana/terragrunt.hcl:66`、未確認）
+  4. （軽い）github-runner の destroy が 0 秒で終わり、`stop_timeout = 60` の猶予が効かず登録解除が走らなかった理由
 - `GH_RUNNER_PAT` の期限は 2027-12-10。切れるとランナーの再登録ができず CI が止まる
 - E. （軽い）gitleaks.yml と mcp-ci.yml の Action はまだタグ参照のまま。SHA で固定した Action は Renovate も Dependabot も追従しないので、上げるときは手で替える。terraform / terragrunt の版を上げるときは、workflow の照合値も替える
 
@@ -143,7 +158,9 @@ HCSEC-2026-64 関連:
 - VPS のホスト鍵が変わったら、同期は `Host key verification failed` で止まる。指紋を独立の経路で確かめてから `/home/ubuntu/.ssh/wow-exporter-known_hosts` を差し替える。**指紋やホスト名は、このリポジトリのファイルにも commit メッセージにも書かない**（公開リポジトリ。値は honeypot-vps の SESSION_STATE にある）
 - 定期実行のワークフローは、GitHub が自動で止めることがある（`disabled_inactivity`）。止まっても通知は来ない。`gh workflow list --all` で時々見る
 - 手元で terragrunt を回すときは CI と同じ版を使う: `mise exec terraform@1.10.5 terragrunt@0.68.0 -- terragrunt …`。plan は env を平文で出すので、値を伏せて表示する
-- HCP Terraform のトークン `monitoring-lab-cli` は 2027-10-25 に期限切れ。差し替えは GitHub secret `TF_API_TOKEN` と `.env` の `TF_TOKEN_app_terraform_io` の 2 か所
+- HCP Terraform のトークン `monitoring-lab-cli-2026-12`（ユーザートークン）は 2027-12-16 に期限切れ（2026-12-16 に替えた。前の `monitoring-lab-cli` は 2027-10-25 期限だった）。差し替えは GitHub secret `TF_API_TOKEN` と `.env` の `TF_TOKEN_app_terraform_io` の 2 か所
+- github-runner を作り直すと、古いセッションが GitHub 側に残り、新しいコンテナは `A session for this runner already exists.` を数分繰り返す（2026-12-16 は約 2 分 40 秒）。待てば `Listening for Jobs` になる。API の online だけでは新旧の区別がつかないので、ログで確かめる
+- ユーザーが打った `! コマンド` が、bash モードに入らずふつうのメッセージとして届くことがある（2026-12-16）。`<bash-stdout>` が付いていなければ、実行されていない
 - Vault はサーバーを再起動すると sealed に戻る（5 本中 3 本で開く）。開け方: リポジトリ直下で `! ( set -a; . ./.env; set +a; for i in 1 2 3; do eval "k=\$VAULT_UNSEAL_KEY_$i"; printf '{"key":"%s"}' "$k" | ssh "${TARGET_USER:-ubuntu}@${TARGET_HOST}" 'curl -sk -X PUT --data @- https://127.0.0.1:8200/v1/sys/unseal' | python3 -c 'import sys,json; s=json.load(sys.stdin); print("sealed", s["sealed"], "progress", s["progress"], "/", s["t"])'; done )`。3 行目が `sealed False` なら開いた
 - infra-guard フックは `.env` や `.ssh` を含むコマンドと、terraform/terragrunt の apply を含む文字列（commit メッセージも）を止める。ユーザーが `!` で打つか、メッセージをファイルに書いて `git commit -F` を使う
 - 2026-11-01 08:17Z と 09:46Z の再起動による `increase()` の跳ねは記録されていて消せない。その時刻を含む表示期間では、件数が多めに出る（11-14 の #199 の入れ替えでは跳ねなかった）
