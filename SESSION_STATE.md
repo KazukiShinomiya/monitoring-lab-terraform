@@ -28,7 +28,7 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 - `TF_API_TOKEN` を替えた。新しいユーザートークン `monitoring-lab-cli-2026-12`（期限 **2027-12-16**）
   - 手順: ユーザーが HCP で発行し、`.env` を書き換えた。その値で `organizations/<org>/workspaces` API が 200 を返すのを見てから、同じ値を `gh secret set` に流した。値は表示せず、トークンの sha256 の先頭 8 桁で新旧を照合した
   - secret の更新日時は 2026-10-25T04:14:12Z → 2026-12-16T14:27:42Z。新しいトークンで手元の plan が `No changes`
-  - 古いトークンの削除の後にも新しい方で 200。ただし古い方を消したことは、こちらの出力からは確かめていない（ユーザーの画面での確認待ち）
+  - 古いトークンの削除の後にも新しい方で 200。古い `monitoring-lab-cli` は HCP の画面で消した（ユーザーの申告）
   - CI が新しい secret で通るかは、次の terraform の PR の plan まで分からない
 - Zabbix の `alpine-8.0.1` は 4 リポジトリとも無かった（上記）
 
@@ -109,7 +109,7 @@ HCSEC-2026-64 関連:
 - A について: 12/15 の発表で「HashiCorp が維持する provider は真正性を確認済み」とされた。A の条件を満たしたと読むかはユーザーに尋ねる（B のリリース制限の解除はまだ）
 - F. **HCP Terraform の再開を受けた秘密の入れ替え**（1・2 と `TF_API_TOKEN` は 12/16 に済み）:
   1. 残りを 1 つずつ替える。順は `SLACK_WEBHOOK_URL`（次はこれ。Slack アプリの設定で新しい URL を足し、古い方を消す形のはず）→ `SWITCHBOT_TOKEN`/`SECRET` → `NEW_RELIC_LICENSE_KEY`、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも「新しい値を発行 → `.env` と GitHub secret → その unit の plan を `-out` で保存して中身を検査 → 当てる → 古い値を無効にする」。12/16 の github-runner と同じ型（スクリプトは scratchpad にあったので消えうる。型は前回の戦果に書いた）。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
-  2. 確認待ち: 古い HCP トークン `monitoring-lab-cli` を消したか（ユーザーの画面）、CI の plan が新しい secret で通るか（次の terraform の PR）、auto-apply を切られた影響が Local 実行の workspace に無いか
+  2. 確認待ち: CI の plan が新しい secret で通るか（次の terraform の PR）、auto-apply を切られた影響が Local 実行の workspace に無いか
   3. ついでに: GitHub secret に `ZABBIX_PASSWORD` が無く、CI の apply では Grafana の Zabbix 用パスワードが既定値 `"zabbix"` になっているはず（`grafana/terragrunt.hcl:66`、未確認）
   4. （軽い）github-runner の destroy が 0 秒で終わり、`stop_timeout = 60` の猶予が効かず登録解除が走らなかった理由
 - `GH_RUNNER_PAT` の期限は 2027-12-10。切れるとランナーの再登録ができず CI が止まる
