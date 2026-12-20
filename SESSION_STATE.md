@@ -1,6 +1,6 @@
 # SESSION_STATE
 
-最終更新: 2026-12-16
+最終更新: 2026-12-20
 
 ## 現在の状況
 
@@ -14,11 +14,20 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
 
 **HashiCorp CI 侵害（HCSEC-2026-64、2026-12-05）の対応中。** provider と CI の依存の固定は #215（c55382a）と #216（a8397e8）で master に入り、2026-12-09 にこのブランチへもマージした（1129c65）。HashiCorp は 12/8 時点で「公開済みリリースの改ざんの証拠なし」としている。ただし HashiCorp 管理の provider の調査は「続行中」で、鍵のローテーション完了もリリース制限の解除も、まだ発表されていない（12/9 に確認。https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844 ）。調査の記録: https://claude.ai/artifact/1iQhzbzrzjwdk8tqvShdoE
 
-**12/9 16:13 UTC の続報で「HCP Terraform の環境の中に不正なアクセスを確認」と発表され、HCP Terraform は止まっていた。12/15 05:33 UTC に "fully restored" と発表された**（status ページは 12/16 の時点でまだ Monitoring）。このプロジェクトの state は HCP Terraform にある（`root.hcl` の `cloud {}`）。顧客の state・variables が読まれたかには、12/15 の時点でも触れていない（「影響を受けた一部の顧客には直接連絡した」のみ。こちらに連絡は来ていない）。秘密やトークンを替えよという勧めも無い。HashiCorp は再開にあたり全 workspace の auto-apply を切った（Local 実行のこちらへの影響は未確認）。監査ログは 2026-11-26 以降の分を 12/28 まで残す（Audit trails API は Standard/Premium 向け）。self-managed 製品（Terraform・Vault 本体）は対象外とされた。秘密の入れ替えは 12/16 に `GH_RUNNER_PAT` の反映と `TF_API_TOKEN` まで済んだ。残りは下記。
+**12/9 16:13 UTC の続報で「HCP Terraform の環境の中に不正なアクセスを確認」と発表され、HCP Terraform は止まっていた。12/15 05:33 UTC に "fully restored" と発表された**（status ページは 12/16 の時点でまだ Monitoring）。このプロジェクトの state は HCP Terraform にある（`root.hcl` の `cloud {}`）。顧客の state・variables が読まれたかには、12/15 の時点でも触れていない（「影響を受けた一部の顧客には直接連絡した」のみ。こちらに連絡は来ていない）。秘密やトークンを替えよという勧めも無い。HashiCorp は再開にあたり全 workspace の auto-apply を切った（Local 実行のこちらへの影響は未確認）。監査ログは 2026-11-26 以降の分を 12/28 まで残す（Audit trails API は Standard/Premium 向け）。self-managed 製品（Terraform・Vault 本体）は対象外とされた。秘密の入れ替えは 12/16 に `GH_RUNNER_PAT` の反映と `TF_API_TOKEN`、12/20 に `SLACK_WEBHOOK_URL` まで済んだ。残りは下記。**Vault の `secret/monitoring-lab/alertmanager` の `slack_webhook_url` は、消した古い URL のまま**（vault-secrets は A が解けるまで apply しないため。2026-12-20 のユーザーの決定）。`scripts/sync-config.sh alertmanager` は `.env` に `SLACK_WEBHOOK_URL` が無いと Vault の値を使い、使えない URL でもエラーにならず配備する。A が解けて vault-secrets を apply するまで、`.env` に値がある状態でだけ流すこと。
 
 **Zabbix 8.0 への移行を準備中。** ブランチ `feat/zabbix-8-prep` に commit して push した。PR はまだ作っていない。`.env.example` の追記（`ZBX_MCP_ALLOWEDIP`、`ZABBIX_MCP_TOKEN`）は guardrails の git 層に止められるので、`--no-verify` を含めユーザーが `!` で commit する。本番は 7.4.3 のまま。2026-11-06 に `alpine-8.0.0` が 4 リポジトリすべてに載ったのを確認し、本番のダンプでのリハーサルも失敗 0 件で通った。いまは本番用に `alpine-8.0.1` を待っている（2026-12-01 時点でも 4 リポジトリとも無い。8.0 系は `alpine-8.0.0` と `alpine-8.0-latest` だけ。`alpine-8.0-latest` は 11-30 に 4 つとも digest が変わったが、`zabbix-server-pgsql` の amd64 を開くと `ZBX_VERSION=8.0.0` のままで、変わったのは `org.opencontainers.image.revision` だけ。8.0.0 の作り直しと読む。残り 3 つは digest しか見ていない。2026-12-10 にも無かった。`alpine-8.0-latest` は 12-08 に 4 つとも再び更新されたが、`zabbix-server-pgsql` の amd64 は `ZBX_VERSION=8.0.0`・`org.opencontainers.image.version=8.0.0` のまま。残り 3 つは更新日時しか見ていない。2026-12-16 にも 4 つとも無く、`alpine-8.0-latest` の最終更新は 12-08 のまま。8.0.0 から 41 日）。手順は `docs/zabbix-8-upgrade.md`。
 
-## 前回の戦果（2026-12-16: HCP Terraform の再開を受けて、ランナーに新しい PAT を入れ、HCP のトークンを替えた）
+## 前回の戦果（2026-12-20: `SLACK_WEBHOOK_URL` を替えた）
+
+- 写しのある場所: `.env`、GitHub secret、Vault（vault-secrets）、実機の `alertmanager.yml`（`scripts/sync-config.sh` が置換して配備）。labo 以外の追跡ファイルには使っている箇所は無い（他のリポジトリの `.env` は見ていない）
+- ユーザーが Slack の Demo App で、`#monitoring-alerts` 向けの Webhook を新しく足した（22:44 JST）。`.env` を書き換え、`!` で新しい URL へテストの投稿 → `200`、チャンネルに届いたのを画面で確かめた
+- GitHub secret: ユーザーが `!` で `gh secret set` を打った（出力なし）。更新日時は 2026-07-11T22:29:54Z → 2026-12-20T13:46:43Z。値が正しいかは、CI が次に通知するまで分からない
+- Alertmanager: `bash scripts/sync-config.sh alertmanager`（スクリプトは git でも 100644 なので `bash` を付ける）→ `alertmanager 同期完了`。`alertmanager_config_last_reload_successful 1`
+- ユーザーが古い Webhook を Slack で消した後、テストのアラート `WebhookRotationTest`（severity warning、3 分で解決）を API で流した。slack の送信は 770 → 771、失敗は全項目 0 のまま。古い URL なら `clientError` が増えるはずなので、新しい URL で送れていると読む
+- Vault は古い値のまま（「現在の状況」に書いた）
+
+## 前々回の戦果（2026-12-16: HCP Terraform の再開を受けて、ランナーに新しい PAT を入れ、HCP のトークンを替えた）
 
 - HCSEC-2026-64 の続報を読んだ（12/15 05:33 UTC までの投稿）。要点は「現在の状況」に書いた。ほかに、署名鍵の露出の調査は完了して「漏れた証拠なし」。HashiCorp が維持する provider は真正性を確認済みとされた。新しいリリースの制限と「自動アップグレードを控えよ」の勧めは、解いたとは書かれていない
 - github-runner の unit を手で当てた（このブランチから。github-runner・network・root.hcl・docker_container モジュールは master と差分 0 を確認）
@@ -32,7 +41,7 @@ wow-exporter とハニーポットのダッシュボードは、2026-11-01 に P
   - CI が新しい secret で通るかは、次の terraform の PR の plan まで分からない
 - Zabbix の `alpine-8.0.1` は 4 リポジトリとも無かった（上記）
 
-## 前々回の戦果（2026-12-10: HCP Terraform 侵入の続報を受けて、state の秘密を洗い、ランナーの PAT を替えた）
+## それ以前の戦果（2026-12-10: HCP Terraform 侵入の続報を受けて、state の秘密を洗い、ランナーの PAT を替えた）
 
 - state に平文で入りうる秘密を、コードから洗った（state 自体は読んでいない。HCP 停止中で、トークンは `.env`）。コンテナの `env`（`modules/docker_container/main.tf:88`）と vault-secrets の `data_json` が state に入る
   - 外から使える: `GH_RUNNER_PAT`（github-runner）、`SLACK_WEBHOOK_URL`（vault-secrets）、`SWITCHBOT_TOKEN`/`SECRET`（zabbix）、`NEW_RELIC_LICENSE_KEY`（newrelic）。別枠で `TF_API_TOKEN`
@@ -107,9 +116,9 @@ HCSEC-2026-64 関連:
 - C. self-hosted ランナー（monitoring-lab）の実機で、provider キャッシュと実行ログを同じ観点で調べる（未実施。やるかはユーザーの判断）
 - D. Cursor の hashicorp.terraform / hashicorp.hcl 拡張の自動更新の停止は、ユーザーが自分で設定する（方法は上の調査の記録に書いた）
 - A について: 12/15 の発表で「HashiCorp が維持する provider は真正性を確認済み」とされた。A の条件を満たしたと読むかはユーザーに尋ねる（B のリリース制限の解除はまだ）
-- F. **HCP Terraform の再開を受けた秘密の入れ替え**（1・2 と `TF_API_TOKEN` は 12/16 に済み）:
-  1. 残りを 1 つずつ替える。順は `SLACK_WEBHOOK_URL`（次はこれ。Slack アプリの設定で新しい URL を足し、古い方を消す形のはず）→ `SWITCHBOT_TOKEN`/`SECRET` → `NEW_RELIC_LICENSE_KEY`、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも「新しい値を発行 → `.env` と GitHub secret → その unit の plan を `-out` で保存して中身を検査 → 当てる → 古い値を無効にする」。12/16 の github-runner と同じ型（スクリプトは scratchpad にあったので消えうる。型は前回の戦果に書いた）。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
-  2. 確認待ち: CI の plan が新しい secret で通るか（次の terraform の PR）、auto-apply を切られた影響が Local 実行の workspace に無いか
+- F. **HCP Terraform の再開を受けた秘密の入れ替え**（1・2 と `TF_API_TOKEN` は 12/16、`SLACK_WEBHOOK_URL` は 12/20 に済み）:
+  1. 残りを 1 つずつ替える。順は `SWITCHBOT_TOKEN`/`SECRET`（次はこれ） → `NEW_RELIC_LICENSE_KEY`、LAN 内のみの DB・Grafana・Zabbix のパスワードは後。どれも「新しい値を発行 → `.env` と GitHub secret → その unit の plan を `-out` で保存して中身を検査 → 当てる → 古い値を無効にする」。12/16 の github-runner と同じ型（スクリプトは scratchpad にあったので消えうる。型は前回の戦果に書いた）。SwitchBot はアプリの開発者向けオプションに作り直す手段があるか未確認
+  2. 確認待ち: CI の plan が新しい secret で通るか（次の terraform の PR）、CI の Slack 通知（terraform-plan / apply、queue-watchdog）が新しい `SLACK_WEBHOOK_URL` で届くか、auto-apply を切られた影響が Local 実行の workspace に無いか
   3. ついでに: GitHub secret に `ZABBIX_PASSWORD` が無く、CI の apply では Grafana の Zabbix 用パスワードが既定値 `"zabbix"` になっているはず（`grafana/terragrunt.hcl:66`、未確認）
   4. （軽い）github-runner の destroy が 0 秒で終わり、`stop_timeout = 60` の猶予が効かず登録解除が走らなかった理由
 - `GH_RUNNER_PAT` の期限は 2027-12-10。切れるとランナーの再登録ができず CI が止まる
